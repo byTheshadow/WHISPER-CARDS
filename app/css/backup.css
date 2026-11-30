@@ -1,0 +1,146 @@
+/* 备份与导出（P0）：设置页「数据」那几行的动作、会话挑选、牌堆打包、长图预览、导入。
+   只借用现成的 .ov / .ovc / .ov-top 覆盖层骨架；新增的类一律 bk- 前缀。
+   基线 Chrome 61：不用 flex gap，不写 inset 简写。 */
+
+.bk-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 0 calc(40px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.bk-note {
+  margin: 6px 0 14px;
+  font-size: 11.5px;
+  line-height: 1.95;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+}
+
+.bk-list { border-top: 1px solid var(--hair); }
+
+.bk-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.bk-l1 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13.5px;
+  letter-spacing: 0.06em;
+}
+
+.bk-l1 b { font-weight: 400; }
+
+.bk-l1 span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-l2 {
+  margin-top: 4px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--mute);
+}
+
+.bk-acts { display: flex; flex-wrap: wrap; margin-top: 8px; }
+
+.bk-acts .bk-btn { margin: 2px 14px 2px 0; }
+
+.bk-btn {
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  padding: 7px 14px;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.bk-btn:not(.btn-ink) {
+  background: none;
+  border: 1px solid var(--hair);
+  color: var(--ink);
+}
+
+.bk-btn:focus { outline: 1px solid var(--mute); outline-offset: 3px; }
+.bk-btn:focus:not(:focus-visible) { outline: none; }
+.bk-btn[disabled] { opacity: 0.38; }
+
+.bk-fb {
+  min-height: 18px;
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink2);
+}
+
+.bk-fb.bad { color: #c23b32; }
+html.dark .bk-fb.bad { color: #ff6b6b; }
+
+.bk-act-line {
+  display: flex;
+  align-items: center;
+  margin: 6px 0 16px;
+}
+
+.bk-sum {
+  border: 1px solid var(--hair);
+  padding: 12px 14px;
+  margin: 4px 0 14px;
+}
+
+.bk-sum p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 2;
+  letter-spacing: 0.04em;
+  color: var(--ink2);
+}
+
+.bk-opts {
+  border-top: 1px solid var(--hair);
+  margin-bottom: 6px;
+}
+
+.bk-sw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.bk-sw__label {
+  flex: 1;
+  padding-right: 14px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.bk-sw__label small {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.7;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+}
+
+/* 长图预览：一张一张往下排，长按可存相册 */
+.bk-shot {
+  margin: 0 0 22px;
+  border: 1px solid var(--hair);
+}
+
+.bk-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bk-shot .bk-acts { margin: 10px 12px 12px; }

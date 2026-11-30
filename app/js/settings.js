@@ -567,6 +567,51 @@
 
   /* ---------- 数据 ---------- */
 
+  /* 行内反馈：把 hint 临时换成结果，几秒后换回来。不弹窗、不抢焦点。 */
+  function flashHint(node, text, bad) {
+    if (!node) { return; }
+    if (!node.__orig) { node.__orig = node.textContent; }
+    node.textContent = text;
+    node.style.color = bad ? '#c23b32' : '';
+    if (node.__timer) { win.clearTimeout(node.__timer); }
+    node.__timer = win.setTimeout(function () {
+      node.textContent = node.__orig;
+      node.style.color = '';
+    }, 6000);
+  }
+
+  /* 一行一个动作：左边标题 + 说明，右边一个文字按钮。
+     按钮在执行期间禁用并换成「…」，结束再把结果写回说明行——避免重复点出两次导出。 */
+  function actionRow(title, hint, btnText, onAct) {
+    var row = el('div', 'row');
+    var lab = label(title, hint);
+    row.appendChild(lab);
+    var small = lab.querySelector('small');
+    var btn = el('button', 'lnk', btnText);
+    btn.type = 'button';
+    btn.addEventListener('click', function () {
+      if (btn.disabled) { return; }
+      btn.disabled = true;
+      btn.textContent = '…';
+      var p;
+      try { p = onAct(); } catch (e) { p = Promise.reject(e); }
+      function done(msg, bad) {
+        btn.disabled = false;
+        btn.textContent = btnText;
+        if (msg) { flashHint(small, msg, bad); }
+      }
+      if (p && typeof p.then === 'function') {
+        p.then(function (msg) { done(msg, false); }, function (e) {
+          done((e && e.message) || '没有成功', true);
+        });
+      } else {
+        done('', false);
+      }
+    });
+    row.appendChild(btn);
+    return row;
+  }
+
   function ensureSheet() {
     if (sheet) { return sheet; }
     sheet = O.ui.holdSheet({
@@ -585,8 +630,27 @@
     return sheet;
   }
 
-  function dataSection() {
+  function dataSection(api) {
     var s = section('数据');
+
+    s.rows.appendChild(actionRow('导出备份', '会话 · 历史 · 偏好 · 三堆牌，一个带版本号的 JSON 包', '导出', function () {
+      return api.exportAll().then(function (pack) {
+        return '已导出 ' + pack.counts.sessions + ' 场会话';
+      });
+    }));
+
+    s.rows.appendChild(actionRow('导出会话', '挑一场单独存 JSON，或存成一张长图', '挑选', function () {
+      return api.openSessionExport();
+    }));
+
+    s.rows.appendChild(actionRow('导出牌堆', '字卡 / 特殊卡 / 塔罗，单堆或三堆一个包', '打包', function () {
+      return api.openDeckExport();
+    }));
+
+    s.rows.appendChild(actionRow('导入备份', '按编号跳过已有会话，牌堆去重追加，不删本机的东西', '导入', function () {
+      return api.openImport();
+    }));
+
     var row = el('div', 'row danger');
     row.appendChild(label('清除全部数据', '三堆牌与全部偏好一起归零，不能撤销'));
     var btn = el('button', 'lnk', '清除');
@@ -631,7 +695,7 @@
     container.appendChild(deckSection(api));
     container.appendChild(toneSection(st, api, refs));
     container.appendChild(displaySection(st, api, refs));
-    container.appendChild(dataSection());
+    container.appendChild(dataSection(api));
     container.appendChild(aboutSection(api));
     ensureSheet();
 

@@ -901,6 +901,16 @@
     });
   }
 
+  /* 导入备份之后调用：只把会话列表从库里重读一遍，不重画历史
+     （重画会把已摆好的段落再摆一遍，等于翻倍）。 */
+  function syncSessions() {
+    if (!O.db) { return Promise.resolve(false); }
+    return O.db.loadSessions().then(function (list) {
+      s.sessions = list || [];
+      return true;
+    }, function () { return false; });
+  }
+
   /* 送走：给当前会话的投影补上 endedAt，事件流原样留着（星图要读的就是它）。
      一句话都没说过的会话不落库——省得星图上多一个空光点。 */
   function endSession() {
@@ -1110,6 +1120,7 @@
     reset: reset,
     reveal: reveal,
     endSession: endSession,
+    syncSessions: syncSessions,
     setRecipient: setRecipient,
     onChatModeChange: onChatModeChange
   };

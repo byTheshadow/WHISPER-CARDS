@@ -196,7 +196,11 @@
       previewSound: function () { if (O.sfx) { O.sfx.unlock(); O.sfx.play('drop'); } },
       deckMeta: function () { return O.decks.meta(); },
       decksLoaded: function () { return O.decks.loaded(); },
-      storage: function () { return O.db.label(); }
+      storage: function () { return O.db.label(); },
+      exportAll: function () { return O.backup.exportAll(); },
+      openSessionExport: function () { if (O.backup) { return O.backup.openSessionPicker(); } },
+      openDeckExport: function () { if (O.backup) { return O.backup.openDeckPicker(); } },
+      openImport: function () { if (O.backup) { return O.backup.openImport(); } }
     };
   }
 
@@ -433,6 +437,13 @@
       if (prefs && prefs.theme === 'system') { applyPrefs(prefs, false); }
     });
   }
+
+  /* 给 backup.js 用的小接缝：导入之后要重算主题、重画设置页；不暴露别的。 */
+  O.app = {
+    applyPrefs: applyPrefs,
+    renderSettings: renderSettings,
+    showPage: showPage
+  };
 
   if (doc.readyState === 'loading') {
     doc.addEventListener('DOMContentLoaded', function () {

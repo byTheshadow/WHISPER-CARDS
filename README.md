@@ -1,4 +1,4 @@
-# 显影 · 传讯字卡 / WHISPER CARDS
+# 低语 · 传讯字卡 / WHISPER CARDS
 
 一块会回话的板。
 
@@ -20,11 +20,13 @@
 ## 目录
 
 ```
-app/index.html      唯一入口；三个 .page：chat / settings / decks
-app/css/            theme（变量）→ base（骨骼/纸面/控件）→ anim → 三个页面样式 → 礼物卡
+app/index.html      唯一入口；四个 .page：chat / settings / decks / starmap
+app/css/            theme（变量）→ base（骨骼/纸面/控件）→ anim → 各页面样式 → 礼物卡 / 仪式 / 引导 / 备份
 app/js/             按依赖顺序加载：
                     rng → starfield → candle → storage → db → deck-builtin →
-                    gift-icons → gift-card → engine → chat → ui → sfx → decks → settings → app
+                    gift-icons → gift-card → engine → chat → ui → sfx → decks →
+                    rite → guide → settings → backup → starmap → app
+_原型参考/          星图与背景的视觉原型 html：只作参考，不被 app/ 引用，不发布
 ```
 
 几个关键的：
@@ -34,7 +36,20 @@ app/js/             按依赖顺序加载：
 | `engine.js` | 回合引擎（纯逻辑，不碰 DOM、不读系统时钟） |
 | `chat.js` | 对话页：板面交互、时间线播放、落卡/撤回/显影动效、历史落库与恢复 |
 | `db.js` | IndexedDB 封装（20s 超时降级、降级期数据回搬） |
+| `backup.js` | 导出 / 导入：带版本号的 JSON 包、单场 PNG 长图、牌堆包 |
 | `deck-builtin.js` | 内置 40 张字卡 / 16 张特殊卡 / 78 张塔罗 |
+
+## 备份
+
+设置 → 数据，四件事：
+
+- **导出备份**：会话 + 每场历史 + 偏好 + 三堆牌，装进一个 `schema: 1` 的 JSON 包；
+- **导出会话**：挑一场存 JSON（可回灌），或存成一张 PNG 长图（可以发给人看）；
+- **导出牌堆**：字卡 / 特殊卡 / 塔罗，单堆或三堆一个包；
+- **导入备份**：会话按 No 跳过、牌堆按内容去重追加、偏好要手动打开开关才会覆盖，
+  **当前会话号永远不动**——恢复设置不该把正在写的那一场换掉。
+
+重复导入同一份包不会翻倍。包的结构与合并规则见工作区根的 `WHISPER-CARDS-交付形态与分发方案.md` §11。
 
 ## 词表
 
@@ -50,4 +65,7 @@ app/js/             按依赖顺序加载：
 
 ## 状态
 
-对话 / 引擎 / 牌库 / 设置 / 音效 / 落卡动效 / 显影 / 送走 / 本地持久化已完成；星图、会话回放、导出（PNG）还没做。
+对话 / 引擎 / 牌库 / 设置 / 星图 / 会话回放 / 音效 / 落卡动效 / 显影 / 送走 / 本地持久化已完成；
+**导出与备份（JSON 包 + 单场长图 + 导入恢复）已完成**（2026-11-30）。
+
+PWA / APK 还没开始，也不打算为它们提前改业务代码；见交付方案 §10。
