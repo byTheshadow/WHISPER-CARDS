@@ -22,7 +22,6 @@
   var SCHEMA = 1;
   var PRODUCT = '低语 · 传讯字卡';
   var FILE_PREFIX = '低语';
-  var DECK_KEYS = ['word', 'special', 'tarot'];
   var DECK_NAMES = { word: '字卡', special: '特殊卡', tarot: '塔罗' };
 
   var FONT = '"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif';
@@ -133,12 +132,13 @@
   }
 
   function buildDecks(decks, keys, exportedAt) {
-    var want = keys && keys.length ? keys : DECK_KEYS;
+    var all = decks || {};
+    var want = keys && keys.length ? keys : Object.keys(all);
     var out = {};
     var i;
     for (i = 0; i < want.length; i++) {
       var k = want[i];
-      if (decks && decks[k]) { out[k] = clone(decks[k]); }
+      if (all[k]) { out[k] = clone(all[k]); }
     }
     return envelope('decks', {
       prefs: null,
@@ -846,7 +846,7 @@
   function openDeckPicker() {
     var ui = overlay('decks', '导出牌堆');
     var body = ui.body;
-    body.appendChild(note('牌堆可以单独发给人，也可以跟着「导出备份」一起走。'));
+    body.appendChild(note('每一堆都能单独导出，也可以全部装一个包。自己新建的牌堆和内置三堆一样算。'));
     var list = el('div', 'bk-list');
     body.appendChild(list);
     var status = note('', 'bk-fb');
@@ -881,20 +881,29 @@
       list.appendChild(row);
     }
 
-    addRow('字卡', '…', ['word']);
-    addRow('特殊卡', '…', ['special']);
-    addRow('塔罗', '…', ['tarot']);
-    addRow('全部三堆', '字卡 + 特殊卡 + 塔罗，一个包', DECK_KEYS);
+    list.appendChild(note('正在读牌堆…', 'bk-note'));
     O.decks.load().then(function () {
-      var m = O.decks.meta();
-      var c = {};
-      var j;
-      for (j = 0; j < m.length; j++) { c[m[j].key] = m[j].count; }
-      var spans = list.querySelectorAll('.bk-l1 span');
-      if (spans[0]) { spans[0].textContent = (c.word || 0) + ' 张'; }
-      if (spans[1]) { spans[1].textContent = (c.special || 0) + ' 张'; }
-      if (spans[2]) { spans[2].textContent = (c.tarot || 0) + ' 张'; }
-    }, function () {});
+      list.textContent = '';
+      /* 牌堆不是写死的三堆：用户可以在牌库页新建，键名是 deck_<时间戳>。
+         这里一律以 meta() 为准，新堆自动出现在列表里。 */
+      var meta = O.decks.meta();
+      if (!meta.length) {
+        list.appendChild(note('还没有牌堆。'));
+        return;
+      }
+      var keys = [];
+      var i;
+      for (i = 0; i < meta.length; i++) {
+        keys.push(meta[i].key);
+        addRow(meta[i].name, meta[i].count + ' 张', [meta[i].key]);
+      }
+      if (meta.length > 1) {
+        addRow('全部 ' + meta.length + ' 堆', '牌堆装一个包，会话不进去', keys);
+      }
+    }, function () {
+      list.textContent = '';
+      list.appendChild(note('牌堆读不出来：本机存储可能不可用。重开一次页面再试。'));
+    });
   }
 
   /* 导入：选文件 → 看摘要 → 决定要不要连偏好一起恢复 → 执行。 */

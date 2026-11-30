@@ -643,7 +643,7 @@
       return api.openSessionExport();
     }));
 
-    s.rows.appendChild(actionRow('导出牌堆', '字卡 / 特殊卡 / 塔罗，单堆或三堆一个包', '打包', function () {
+    s.rows.appendChild(actionRow('导出牌堆', '每一堆单独一个包，或全部牌堆一个包；自己新建的也算', '打包', function () {
       return api.openDeckExport();
     }));
 
