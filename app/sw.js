@@ -1,10 +1,10 @@
-/* 低语 · 传讯字卡 —— Service Worker
+﻿/* 低语 · 传讯字卡 —— Service Worker
  * 策略：预缓存 cache-first；导航回落 ./index.html；整包同版本。
  * 不 skipWaiting / clients.claim：写字途中不换资源，交给下次冷启动。
  */
 'use strict';
 
-var CACHE = 'whisper-v2-20261130';
+var CACHE = 'whisper-v3-20261130';
 
 var PRECACHE = [
   './',

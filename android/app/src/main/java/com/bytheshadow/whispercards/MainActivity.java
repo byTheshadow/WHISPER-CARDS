@@ -1,20 +1,27 @@
 package com.bytheshadow.whispercards;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
+
+import java.io.OutputStream;
 
 /**
  * 低语 · 传讯字卡 —— Android 壳。
@@ -22,6 +29,10 @@ import androidx.webkit.WebViewAssetLoader;
  * 网页资产全部打进 assets，用 WebViewAssetLoader 以 https://appassets... 提供：
  * 安全上下文成立（localStorage / IndexedDB 正常），而且不需要任何网络。
  * Service Worker 在壳里不注册（见 app/js/pwa.js），避免升级后继续吃旧缓存。
+ *
+ * 两处 WebView 默认不支持、必须自己接的能力：
+ *   1. 导出（Blob + a[download]）→ 走 {@link SaveBridge}，用系统「保存到」对话框落盘；
+ *   2. 导入（input[type=file]）→ 走 onShowFileChooser，用系统文件选择器。
  */
 public class MainActivity extends Activity {
 
@@ -30,7 +41,15 @@ public class MainActivity extends Activity {
     private static final String PAPER = "#f4f4f2";
     private static final String INK = "#0b0b0d";
 
+    private static final int REQ_SAVE = 11;
+    private static final int REQ_PICK = 12;
+
     private WebView web;
+    private ValueCallback<Uri[]> filePathCallback;
+
+    private String pendingName;
+    private String pendingMime;
+    private byte[] pendingBytes;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,12 +69,9 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
+        s.setAllowContentAccess(true);
         s.setGeolocationEnabled(false);
         s.setSaveFormData(false);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            s.setSafeBrowsingEnabled(false);
-        }
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -74,11 +90,112 @@ public class MainActivity extends Activity {
             }
         });
 
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*");
+                try {
+                    startActivityForResult(Intent.createChooser(pick, "选择文件"), REQ_PICK);
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    toast("这台设备没有文件选择器");
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        web.addJavascriptInterface(new SaveBridge(this), "WhisperAndroid");
+
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
 
         web.loadUrl(START_URL);
+    }
+
+    /* ---------- 导出：JS 把 Blob 读成 base64 交过来 ---------- */
+
+    void beginSave(final String name, final String mime, final String base64) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                pendingName = safeName(name);
+                pendingMime = (mime == null || mime.length() == 0)
+                        ? "application/octet-stream" : mime;
+                try {
+                    pendingBytes = Base64.decode(base64, Base64.DEFAULT);
+                } catch (Exception e) {
+                    pendingBytes = null;
+                    toast("保存失败：数据无法解码");
+                    return;
+                }
+
+                Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                save.addCategory(Intent.CATEGORY_OPENABLE);
+                save.setType(pendingMime);
+                save.putExtra(Intent.EXTRA_TITLE, pendingName);
+                try {
+                    startActivityForResult(save, REQ_SAVE);
+                } catch (Exception e) {
+                    pendingBytes = null;
+                    toast("这台设备没有「保存到」对话框");
+                }
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == REQ_PICK) {
+            if (filePathCallback == null) return;
+            Uri[] result = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                result = new Uri[]{data.getData()};
+            }
+            filePathCallback.onReceiveValue(result);
+            filePathCallback = null;
+            return;
+        }
+
+        if (requestCode == REQ_SAVE) {
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || pendingBytes == null) {
+                pendingBytes = null;
+                return;
+            }
+            try {
+                OutputStream os = getContentResolver().openOutputStream(data.getData());
+                if (os == null) throw new Exception("无法打开输出流");
+                os.write(pendingBytes);
+                os.close();
+                toast("已保存 " + pendingName);
+            } catch (Exception e) {
+                toast("保存失败：" + e.getMessage());
+            } finally {
+                pendingBytes = null;
+            }
+        }
+    }
+
+    private static String safeName(String name) {
+        if (name == null || name.length() == 0) return "whisper-backup";
+        return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+    }
+
+    private void toast(final String msg) {
+        try {
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+        }
     }
 
     @Override

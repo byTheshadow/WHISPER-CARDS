@@ -289,6 +289,25 @@
   }
 
   function downloadBlob(name, blob) {
+    /* Android 壳：WebView 不认 a[download]，交给原生「保存到」对话框 */
+    var bridge = win.WhisperAndroid;
+    if (bridge && typeof bridge.saveFile === 'function') {
+      try {
+        var reader = new win.FileReader();
+        reader.onload = function () {
+          var s = String(reader.result || '');
+          var comma = s.indexOf(',');
+          try {
+            bridge.saveFile(name, blob.type || 'application/octet-stream',
+              comma >= 0 ? s.slice(comma + 1) : '');
+          } catch (e) { /* 静默：导出失败不该把页面弄崩 */ }
+        };
+        reader.onerror = function () { /* 静默 */ };
+        reader.readAsDataURL(blob);
+        return true;
+      } catch (e) { /* 落回浏览器路径 */ }
+    }
+
     var url = win.URL.createObjectURL(blob);
     var a = doc.createElement('a');
     a.href = url;
