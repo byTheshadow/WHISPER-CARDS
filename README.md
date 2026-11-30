@@ -93,6 +93,14 @@ _原型参考/          星图与背景的视觉原型 html：只作参考，不
   没有 secret 时退回 debug 签名，只能验证构建，不能覆盖升级；
 - 版本号改 `android/version.properties`。
 
+## 单文件版
+
+`node tools/build-single-file.js` → `dist/whisper-cards-single.html`，一个文件双击就能用。
+
+- 内联全部 css / js，零外链；没有 manifest、没有 Service Worker；
+- `file://` 下 IndexedDB 可能不可用，会降到 `localStorage` 或内存（界面会写明当前存在哪）；
+- 「加到主屏」在单文件里不可用，需要那个能力就用 PWA 或 APK。
+
 ## 兼容性
 
 - 目标容器：PWA（GitHub Pages，https）为主；`file://` 仍可直接打开，但没有 Service Worker
