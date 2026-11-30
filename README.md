@@ -81,6 +81,18 @@ _原型参考/          星图与背景的视觉原型 html：只作参考，不
 - 改了 `app/` 里的文件，记得同步 `app/sw.js` 的 `PRECACHE` 和版本号，然后跑
   `node tools/check-precache.js`。
 
+## 安装（Android）
+
+`android/` 是一个 WebView 壳，构建时把 `app/` 整个拷进 assets，用 `WebViewAssetLoader`
+以 `https://appassets.androidplatform.net` 提供——离线可用、不需要任何网络权限。
+
+- 构建在 GitHub Actions 里做（`.github/workflows/android.yml`），产物在 Actions 的 `whisper-apk`；
+- 壳里**不注册 Service Worker**（资产就在包里，SW 只会让升级后吃旧缓存）；
+- 返回键：不在 chat 页先切回 chat，已在 chat 才退出；
+- 签名密钥不进仓库：CI 从 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` 三个 secret 读；
+  没有 secret 时退回 debug 签名，只能验证构建，不能覆盖升级；
+- 版本号改 `android/version.properties`。
+
 ## 兼容性
 
 - 目标容器：PWA（GitHub Pages，https）为主；`file://` 仍可直接打开，但没有 Service Worker
