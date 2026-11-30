@@ -432,3 +432,23 @@ html.dark .gaze-ripple-wrap .rip {
   .gaze-ripple-wrap .rip { animation: none !important; }
 }
 html.rm .gaze-ripple-wrap .rip { animation: none !important; }
+/* 从后台回来时的一句说明：离开多久、对面写到哪了。几秒后淡出，不进历史、不占位。 */
+.ch-gap {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--nav-h) + 54px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  transform: translateX(-50%) translateY(-4px);
+  z-index: 30;
+  padding: 8px 16px;
+  background: var(--bg);
+  border: 1px solid var(--hair);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--mute);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s, transform 0.45s;
+}
+
+.ch-gap.on { opacity: 1; transform: translateX(-50%) translateY(0); }

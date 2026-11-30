@@ -242,6 +242,22 @@
     });
   }
 
+  /* 这一轮的时间线存档（键 rt:<会话号>）：只在"对方还在写"的这段时间存在，
+     收尾就删。它不参与备份——备份要的是已经发生的事，不是还没播完的时间线。 */
+  function rtKey(no) { return 'rt:' + no; }
+
+  function loadRound(no) {
+    return ready().then(ensure).then(function () { return get(rtKey(no)); });
+  }
+
+  function saveRound(no, state) {
+    return ready().then(ensure).then(function () { return put(rtKey(no), state); });
+  }
+
+  function clearRound(no) {
+    return ready().then(ensure).then(function () { return del(rtKey(no)); });
+  }
+
   function del(key) {
     return new Promise(function (resolve, reject) {
       if (mode === 'memory') { resolve(true); return; }
@@ -343,6 +359,9 @@
     saveSessions: saveSessions,
     loadEvents: loadEvents,
     saveEvents: saveEvents,
+    loadRound: loadRound,
+    saveRound: saveRound,
+    clearRound: clearRound,
     deleteSession: deleteSession,
     clear: clear,
     mode: function () { return mode; },

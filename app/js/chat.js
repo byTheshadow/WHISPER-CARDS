@@ -26,7 +26,6 @@
     startAt: 0,
     running: false,
     timer: 0,
-    pausedAt: 0,
     speed: 1,
     history: [],            /* 已落库的历史段落，一条一段 */
     no: '',                 /* 这条会话的编号，落库用 */
@@ -41,7 +40,10 @@
     gazeTimer: 0,           /* 凝视水墨波纹持续定时器 */
     gazing: false,          /* 当前彼方是否正在凝视中 */
     chatMode: 'sync',       /* sync 心念共感（实时打字/自由主动响应） | async 凝思落笺（放板递出） */
-    recipient: null         /* 当前会话连结的羁绊对象 { name, word, note } */
+    recipient: null,        /* 当前会话连结的羁绊对象 { name, word, note } */
+    lastTickAt: 0,          /* 上一次 tick 的时刻：用来发现「刚从后台回来」 */
+    quietUntil: 0,          /* 刚回前台的一小段静默：迟到的音效不再补放 */
+    gapNoticeAt: 0          /* 上一次「离开过」提示的时刻，防抖用 */
   };
 
   function el(tag, cls, text) { return O.ui.el(tag, cls, text); }
@@ -512,7 +514,9 @@
     s.plan = plan;
     s.index = 0;
     s.startAt = Date.now();
+    s.lastTickAt = 0;
     s.running = true;
+    saveRound();
     tick();
   }
 
@@ -534,7 +538,9 @@
     s.plan = plan;
     s.index = 0;
     s.startAt = Date.now();
+    s.lastTickAt = 0;
     s.running = true;
+    saveRound();
     tick();
   }
 
@@ -558,11 +564,105 @@
     startPlanAndRun();
   }
 
+  /* 时间线按墙钟走：切后台时不再顺延 startAt。回来时这段时间里该发生的事一次性结算，
+     不播动画、不补音效——它本来就该在过去发生。CATCHUP_MS 是"这一拍比上一拍晚了多久"。 */
+  var CATCHUP_MS = 5000;
+  var ROUND_MAX_AGE = 6 * 3600 * 1000;
+
+  /* 把一条时间线在 until 之前的部分结算成"行上有什么、这一轮收尾没有"。
+     纯函数：不碰 DOM、不看时钟；追平与验收共用。 */
+  function reducePlan(plan, until) {
+    var out = { cards: [], ended: false, due: 0, silent: false };
+    var events = (plan && plan.events) || [];
+    var i;
+    for (i = 0; i < events.length; i++) {
+      var ev = events[i];
+      if (ev.t > until) { break; }
+      out.due += 1;
+      if (ev.type === 'drop') {
+        out.cards.push(ev.card);
+      } else if (ev.type === 'retract') {
+        out.cards.pop();
+      } else if (ev.type === 'clear' || ev.type === 'abandon') {
+        out.cards = [];
+      } else if (ev.type === 'force') {
+        out.cards = out.cards.concat(ev.cards || []);
+        out.ended = true;
+      } else if (ev.type === 'send') {
+        out.ended = true;
+      } else if (ev.type === 'silence' || ev.type === 'extinguish') {
+        out.cards = [];
+        out.ended = true;
+        out.silent = true;
+      }
+    }
+    return out;
+  }
+
+  /* 追上时间：把错过的事件摆成"已经发生"的样子，然后交给正常流程继续。 */
+  function catchUp(until, gapMs) {
+    var plan = s.plan;
+    if (!plan) { return false; }
+    var st = reducePlan(plan, until);
+    var had = st.cards.length > 0;
+    s.index = st.due;
+    clearLine();
+    var i;
+    if (had) {
+      beginThemLive();
+      for (i = 0; i < st.cards.length; i++) { pushCardStatic(st.cards[i], i); }
+    }
+    var ended = st.ended;
+    if (ended) {
+      var lastT = st.due ? plan.events[st.due - 1].t : 0;
+      if (had) { commitThem(s.startAt + lastT / s.speed); } else { endRound(); }
+    }
+    if (gapMs >= 60000) { showGapNotice(gapMs, ended, st.silent || !had); }
+    return ended;
+  }
+
+  /* 离开过多久，回来时说一句就够；不弹窗、不震动、不打断。 */
+  function showGapNotice(gapMs, ended, silent) {
+    var now = Date.now();
+    if (now - s.gapNoticeAt < 8000) { return; }
+    s.gapNoticeAt = now;
+    var mins = Math.round(gapMs / 60000);
+    var when = mins < 60 ? (mins + ' 分钟') : (Math.round(mins / 6) / 10 + ' 小时');
+    var text = ended
+      ? (silent ? '离开 ' + when + ' · 对面没有出声' : '离开 ' + when + ' · 对面写完了这一段')
+      : '离开 ' + when + ' · 对面还在写';
+    var node = el('div', 'ch-gap', text);
+    doc.body.appendChild(node);
+    win.setTimeout(function () { node.classList.add('on'); }, 30);
+    win.setTimeout(function () {
+      node.classList.remove('on');
+      win.setTimeout(function () {
+        if (node.parentNode) { node.parentNode.removeChild(node); }
+      }, 600);
+    }, 5000);
+  }
+
   function tick() {
     if (!s.running) { return; }
     var plan = s.plan;
     if (!plan) { s.running = false; return; }
-    var t = (Date.now() - s.startAt) * s.speed;
+    var now = Date.now();
+    var jump = s.lastTickAt ? now - s.lastTickAt : 0;
+    s.lastTickAt = now;
+    var t = (now - s.startAt) * s.speed;
+
+    /* 被系统挂起过：这段里已经错过事件了，别再一个个演 */
+    if (jump > CATCHUP_MS) {
+      var i = s.index;
+      var due = 0;
+      while (i + due < plan.events.length && plan.events[i + due].t <= t) { due += 1; }
+      if (due > 0) {
+        if (catchUp(t, jump) || !s.running) { return; }
+        s.timer = win.setTimeout(tick, TICK);
+        return;
+      }
+    }
+
     while (s.index < plan.events.length && plan.events[s.index].t <= t) {
       exec(plan.events[s.index]);
       s.index += 1;
@@ -576,7 +676,55 @@
     s.timer = win.setTimeout(tick, TICK);
   }
 
+  /* ---------- 这一轮的时间线存档（进程被杀也能接上） ---------- */
+
+  function saveRound() {
+    if (!O.db || !O.db.saveRound || !s.no || !s.plan) { return; }
+    O.db.saveRound(s.no, {
+      no: s.no,
+      plan: s.plan,
+      startAt: s.startAt,
+      speed: s.speed,
+      savedAt: Date.now()
+    }).then(null, function () {});
+  }
+
+  function dropRound(no) {
+    if (!O.db || !O.db.clearRound) { return; }
+    var key = no || s.no;
+    if (!key) { return; }
+    O.db.clearRound(key).then(null, function () {});
+  }
+
+  /* 重开页面（或进程被杀后重启）时把上一轮接回来：算到"现在"，该落完的就落完。
+     超过 ROUND_MAX_AGE 直接丢弃——昨天的一段话不该在今天的板上突然冒出来。 */
+  function resumeRound() {
+    if (!O.db || !O.db.loadRound || !s.no) { return Promise.resolve(false); }
+    var no = s.no;
+    return O.db.loadRound(no).then(function (st) {
+      if (no !== s.no || !st || !st.plan || !st.startAt) { return false; }
+      if (Date.now() - st.startAt > ROUND_MAX_AGE) {
+        dropRound(no);
+        return false;
+      }
+      s.plan = st.plan;
+      s.startAt = st.startAt;
+      s.index = 0;
+      s.running = true;
+      s.locked = true;
+      s.mode = 'wait';
+      s.lastTickAt = 0;
+      /* 这一轮能存在，说明我那段早就递出去了：refresh 时的"末段未递出"推断在这里是错的 */
+      s.pending = 0;
+      setButtons();
+      var ended = catchUp((Date.now() - s.startAt) * s.speed, 0);
+      if (!ended && s.running) { s.timer = win.setTimeout(tick, TICK); }
+      return true;
+    }, function () { return false; });
+  }
+
   function playSfx(key) {
+    if (Date.now() < s.quietUntil) { return; }
     if (O.sfx && O.storage.prefs().sound !== false) { O.sfx.play(key); }
   }
 
@@ -607,6 +755,16 @@
     } else {
       later(function () { playSfx('drop'); }, 465);
     }
+  }
+
+  /* 不带动效的落卡：回前台追平时用。卡已经"早就在板上"了，再演一遍落下会很怪。 */
+  function pushCardStatic(card, idx) {
+    beginThemLive();
+    var node = cardNode(card, idx, false);
+    if (!node) { node = el('span', 'ch-nc', card.text || ''); }
+    refs.line.insertBefore(node, s.caret || null);
+    s.live.push(card);
+    s.liveNodes.push(node);
   }
 
   /* 接触点 465ms 出声（drop-spec §3：0.665 × 700 ≈ 465ms，40px 只剩 1px 的那一下）。
@@ -690,7 +848,10 @@
     playSfx('clear');
   }
 
-  function commitThem() {
+  function commitThem(atMs) {
+    /* 先销掉这一轮的时间线存档：万一落库到一半进程没了，宁可少这一段，
+       也不能下次打开把同一段再摆一遍。 */
+    dropRound();
     var cards = s.live.slice(0);
     var caret = s.caret;
     if (caret && caret.parentNode) { caret.parentNode.removeChild(caret); }
@@ -700,8 +861,8 @@
       endRound();
       return;
     }
-    var seg = buildSeg(cards, 'them', hhmm());
-    var item = record('them', { cards: cards });
+    var seg = buildSeg(cards, 'them', hhmmAt(atMs || Date.now()));
+    var item = record('them', { cards: cards }, atMs);
     if (s.restoring) {
       s.queued.push({ node: seg, item: item });
     } else {
@@ -716,6 +877,7 @@
   }
 
   function endRound() {
+    dropRound();
     s.running = false;
     s.locked = false;
     s.mode = 'me';
@@ -793,8 +955,9 @@
      who='them' 只带 cards（对方落下的卡，按落卡顺序；撤回和抹掉的不在里面）
      t 是距会话开始的毫秒数（星图与回放按它排），at 是落定时刻（印时间、算起止）。 */
 
-  function record(who, payload) {
-    var at = Date.now();
+  /* atMs 只给"回前台追平"用：那一段本来就该发生在过去，时间戳不能写成现在。 */
+  function record(who, payload, atMs) {
+    var at = atMs || Date.now();
     if (!s.startedAt) { s.startedAt = at; }
     return {
       t: at - s.startedAt,
@@ -896,8 +1059,10 @@
       applyFade();
       setButtons();
       if (q.length) { persist(); }
-      scheduleIdleProactive();
-      return ok;
+      return resumeRound().then(function () {
+        scheduleIdleProactive();
+        return ok;
+      });
     });
   }
 
@@ -914,6 +1079,7 @@
   /* 送走：给当前会话的投影补上 endedAt，事件流原样留着（星图要读的就是它）。
      一句话都没说过的会话不落库——省得星图上多一个空光点。 */
   function endSession() {
+    dropRound();
     var at = Date.now();
     var i;
     var row = null;
@@ -956,13 +1122,13 @@
 
   /* 清空全部数据之后用：库删了，内存里这份也必须扔，否则下一段落库会把它写回去。 */
   function reset(no) {
+    dropRound(s.no);
     stopGaze();
     cancelIdleProactive();
     s.proactiveStreak = 0;
     if (s.timer) { win.clearTimeout(s.timer); }
     s.gen += 1;
     s.running = false;
-    s.pausedAt = 0;
     s.plan = null;
     s.locked = false;
     s.pending = 0;
@@ -1054,16 +1220,14 @@
         reveal(false);
         stopGaze();
         cancelIdleProactive();
-        if (s.running) {
-          win.clearTimeout(s.timer);
-          s.pausedAt = Date.now();
-        }
+        /* 停掉轮询：后台本来就会被系统掐，主动停更省电；时间靠墙钟算，不靠这段计时 */
+        if (s.running) { win.clearTimeout(s.timer); }
       } else {
-        if (s.running && s.pausedAt) {
-          s.startAt += Date.now() - s.pausedAt;
-          s.pausedAt = 0;
+        if (s.running) {
+          /* 刚回前台的一小段静默：迟到的音效不要突然在安静的地方响起来 */
+          s.quietUntil = Date.now() + 1500;
           tick();
-        } else if (!s.running && s.pending === 0) {
+        } else if (s.pending === 0) {
           scheduleIdleProactive();
         }
       }
@@ -1121,6 +1285,8 @@
     reveal: reveal,
     endSession: endSession,
     syncSessions: syncSessions,
+    /* 只给验收用：把时间线在某一时刻结算成状态（纯函数） */
+    _reduce: reducePlan,
     setRecipient: setRecipient,
     onChatModeChange: onChatModeChange
   };
