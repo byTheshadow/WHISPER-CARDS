@@ -572,7 +572,7 @@
   /* 把一条时间线在 until 之前的部分结算成"行上有什么、这一轮收尾没有"。
      纯函数：不碰 DOM、不看时钟；追平与验收共用。 */
   function reducePlan(plan, until) {
-    var out = { cards: [], ended: false, due: 0, silent: false };
+    var out = { cards: [], ended: false, due: 0, silent: false, extinguished: false };
     var events = (plan && plan.events) || [];
     var i;
     for (i = 0; i < events.length; i++) {
@@ -590,10 +590,16 @@
         out.ended = true;
       } else if (ev.type === 'send') {
         out.ended = true;
-      } else if (ev.type === 'silence' || ev.type === 'extinguish') {
+      } else if (ev.type === 'silence') {
         out.cards = [];
         out.ended = true;
         out.silent = true;
+      } else if (ev.type === 'extinguish') {
+        /* 沉默轮：烛火是熄灭的，回来时这个状态也得对上 */
+        out.cards = [];
+        out.ended = true;
+        out.silent = true;
+        out.extinguished = true;
       }
     }
     return out;
@@ -616,6 +622,8 @@
     if (ended) {
       var lastT = st.due ? plan.events[st.due - 1].t : 0;
       if (had) { commitThem(s.startAt + lastT / s.speed); } else { endRound(); }
+      /* 这一轮是以"烛火熄灭"收的：回来时那支烛也该是灭的，不能假装还亮着 */
+      if (st.extinguished && hooks && hooks.snuff) { hooks.snuff(); }
     }
     if (gapMs >= 60000) { showGapNotice(gapMs, ended, st.silent || !had); }
     return ended;
