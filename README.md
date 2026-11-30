@@ -21,11 +21,15 @@
 
 ```
 app/index.html      唯一入口；四个 .page：chat / settings / decks / starmap
+app/manifest.webmanifest  PWA 清单
+app/sw.js           Service Worker：版本化预缓存（清单与 index.html 必须一致）
+app/icons/          图标：192 / 512 / maskable 512 / apple-touch-icon 180
 app/css/            theme（变量）→ base（骨骼/纸面/控件）→ anim → 各页面样式 → 礼物卡 / 仪式 / 引导 / 备份
 app/js/             按依赖顺序加载：
                     rng → starfield → candle → storage → db → deck-builtin →
                     gift-icons → gift-card → engine → chat → ui → sfx → decks →
-                    rite → guide → settings → backup → starmap → app
+                    rite → guide → settings → backup → starmap → app → pwa
+tools/              gen-icons.py（生成图标）、check-precache.js（清单一致性检查）
 _原型参考/          星图与背景的视觉原型 html：只作参考，不被 app/ 引用，不发布
 ```
 
@@ -67,15 +71,26 @@ _原型参考/          星图与背景的视觉原型 html：只作参考，不
 
 **连接**（开场）· **显影**（按住看清历史；也是落卡动效的名字）· **落卡**（对面写出一张）· **送走**（结束这一次会话）
 
+## 安装（PWA）
+
+- 线上用 GitHub Pages（https）。浏览器打开后「加到主屏 / 安装」即可，装完无地址栏、断网可开；
+- **两套存储**：主屏 App 与浏览器各有一份 IndexedDB / localStorage，互不相通。先在浏览器里试、
+  再安装，打开是空的——这是浏览器的规矩，不是数据丢了。要带走就用「导出备份 → 导入备份」；
+- **iOS 删掉主屏图标 = 清空这份数据**（Safari 那份还在，但不是同一份）；
+- 更新不发通知：新版本下次冷启动才接管，旧版本写完的字不会被打断；
+- 改了 `app/` 里的文件，记得同步 `app/sw.js` 的 `PRECACHE` 和版本号，然后跑
+  `node tools/check-precache.js`。
+
 ## 兼容性
 
-- 目标容器：小红书小工具（H5），`file://` 也可用
+- 目标容器：PWA（GitHub Pages，https）为主；`file://` 仍可直接打开，但没有 Service Worker
 - 基线 Chrome 61：不用 `?.` / `??` / flex `gap` / `inset` 简写 / `clamp` / `:is()` / `:has()` / `type="module"`
 - **真机（iOS / Android）与 Chrome 61 均未实测**
 
 ## 状态
 
 对话 / 引擎 / 牌库 / 设置 / 星图 / 会话回放 / 音效 / 落卡动效 / 显影 / 送走 / 本地持久化已完成；
-**导出与备份（JSON 包 + 单场长图 + 导入恢复）已完成**（2026-11-30）。
+**导出与备份（JSON 包 + 单场长图 + 导入恢复）已完成**（2026-11-30）；
+**PWA（manifest / 图标 / 预缓存 SW / 注册 / 存储持久化）已完成**（2026-11-30）。
 
-PWA / APK 还没开始，也不打算为它们提前改业务代码；见交付方案 §10。
+真机安装、断网、更新尚未实测；APK 与单文件版是后续阶段，见交付方案 §10。
