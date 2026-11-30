@@ -4,7 +4,7 @@
  */
 'use strict';
 
-var CACHE = 'whisper-v3-20261130';
+var CACHE = 'whisper-v4-20261201';
 
 var PRECACHE = [
   './',
